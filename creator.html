@@ -1,0 +1,44 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b6e4f"><title>إنشاء رابط جرد آيفون</title>
+<style>body{margin:0;font-family:system-ui;background:#f4f7f5;color:#17231d}header{background:#073f2e;color:#fff;padding:24px 18px}h1{margin:0;font-size:28px}.wrap{max-width:680px;margin:auto;padding:18px}.card{background:#fff;border:1px solid #dbe5df;border-radius:22px;padding:20px;box-shadow:0 2px 12px #0001}label{display:block;font-weight:900;margin:18px 0 8px}input,select{width:100%;box-sizing:border-box;padding:15px;border:2px solid #dbe5df;border-radius:14px;font:inherit;background:#fff}button{width:100%;padding:17px;border:0;border-radius:15px;background:#0b6e4f;color:#fff;font:inherit;font-weight:900;font-size:18px;margin-top:20px}button:disabled{opacity:.45}.muted{color:#66736c}.ok{background:#e6f4ea;color:#073f2e;border-radius:14px;padding:12px;font-weight:800;margin-top:14px}.err{background:#fef3f2;color:#b42318;border-radius:14px;padding:12px;font-weight:800;margin-top:14px}textarea{width:100%;box-sizing:border-box;min-height:110px;border:2px solid #dbe5df;border-radius:14px;padding:12px;direction:ltr;text-align:left}</style>
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script></head>
+<body><header><h1>إنشاء رابط جرد للآيفون</h1><p>اختار ملف Excel وابعت الرابط واتساب على طول. العامل مش محتاج يثبت البرنامج.</p></header>
+<main class="wrap"><section class="card">
+<label>ملف Excel فيه رقم الصنف واسم الصنف</label><input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt">
+<label>اسم العامل (اختياري)</label><input id="employee" type="text">
+<label>لغة العامل</label><select id="lang"><option value="hi">हिन्दी</option><option value="bn">বাংলা</option><option value="en">English</option><option value="ar">العربية</option></select>
+<div id="msg"></div><label>رابط الجرد</label><textarea id="link" readonly placeholder="هيظهر هنا بعد اختيار الملف"></textarea>
+<button id="share" disabled>إرسال الرابط على واتساب</button>
+<button id="copy" disabled style="background:#fff;color:#0b6e4f;border:2px solid #0b6e4f">نسخ الرابط</button>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);let items=[];
+function norm(s){return String(s||'').trim().toUpperCase().replace(/\s+/g,'')}
+function parseRows(rows){
+ let start=0,codeCol=0,nameCol=1;
+ for(let i=0;i<Math.min(rows.length,20);i++){const r=rows[i].map(x=>String(x||'').trim().toLowerCase());
+  const c=r.findIndex(x=>['رقم الصنف','item number','item code','code','sku'].includes(x));
+  const n=r.findIndex(x=>['اسم الصنف','item name','name'].includes(x));
+  if(c>=0&&n>=0){start=i+1;codeCol=c;nameCol=n;break}}
+ const seen=new Set(),out=[];
+ for(let i=start;i<rows.length;i++){const code=String(rows[i][codeCol]||'').trim(),name=String(rows[i][nameCol]||'').trim();
+  if(code&&name&&!seen.has(norm(code))){seen.add(norm(code));out.push([code,name])}}
+ return out;
+}
+function makeLink(){
+ if(!items.length)return;
+ const payload={v:1,id:Date.now()+'-'+Math.floor(Math.random()*999999),name:'جرد محدد '+new Date().toISOString().slice(0,10),branch:'',employee:$('employee').value.trim(),lang:$('lang').value,items};
+ const gz=pako.gzip(new TextEncoder().encode(JSON.stringify(payload)));
+ let bin='';gz.forEach(b=>bin+=String.fromCharCode(b));
+ const encoded=btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ $('link').value='https://karemhosny21.github.io/inventory-web/#d='+encoded;
+ $('share').disabled=$('link').value.length>12000;$('copy').disabled=false;
+ $('msg').innerHTML=$('link').value.length>12000?'<div class="err">الأصناف كتير والرابط طويل. قسّم الملف على أكثر من رابط.</div>':`<div class="ok">جاهز: ${items.length} صنف. اضغط إرسال الرابط على واتساب.</div>`;
+}
+$('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+ let found=[];for(const s of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1,defval:''});const parsed=parseRows(rows);if(parsed.length>found.length)found=parsed}
+ items=found;if(!items.length)throw new Error('مش لاقي رقم الصنف واسم الصنف في الملف');makeLink()}catch(err){$('msg').innerHTML='<div class="err">'+err.message+'</div>'}};
+$('employee').oninput=makeLink;$('lang').onchange=makeLink;
+$('share').onclick=()=>{const instruction={hi:'गिनती शुरू करने के लिए इस लिंक पर दबाएँ:',bn:'গণনা শুরু করতে এই লিংকে চাপ দিন:',en:'Tap this link to start counting:',ar:'اضغط على الرابط لبدء الجرد:'}[$('lang').value];
+ location.href='https://wa.me/?text='+encodeURIComponent(instruction+'\n'+$('link').value)};
+$('copy').onclick=async()=>{await navigator.clipboard.writeText($('link').value);$('msg').innerHTML='<div class="ok">اتنسخ الرابط.</div>'};
+</script></body></html>
