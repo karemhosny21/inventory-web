@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b6e4f">
+<title>جرد الأصناف</title>
+<style>
+:root{--green:#0b6e4f;--dark:#073f2e;--light:#e6f4ea;--bg:#f4f7f5;--card:#fff;--text:#17231d;--muted:#66736c;--red:#b42318;--amber:#b54708;--border:#dbe5df}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(135deg,var(--dark),var(--green));color:#fff;padding:22px 18px 18px;position:sticky;top:0;z-index:5;box-shadow:0 2px 12px #0002}
+header h1{margin:0;font-size:28px}header p{margin:6px 0 0;opacity:.92}.wrap{max-width:760px;margin:auto;padding:16px 14px 110px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:16px;margin:0 0 14px;box-shadow:0 2px 10px #173b2b0d}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:var(--light);border-radius:16px;padding:12px;text-align:center}.stat b{display:block;font-size:24px;color:var(--dark)}.stat span{font-size:13px;color:var(--muted)}
+.progress{height:12px;background:#e1eae4;border-radius:99px;overflow:hidden;margin-top:14px}.progress i{display:block;height:100%;background:var(--green);width:0;transition:.25s}
+.filters{display:flex;gap:8px;margin:0 0 12px}.chip{border:1px solid var(--border);background:#fff;border-radius:99px;padding:10px 16px;font-weight:800;font-size:16px}.chip.active{background:var(--green);color:#fff;border-color:var(--green)}
+.item{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--border);border-radius:18px;padding:14px;margin-bottom:10px}.item.done{opacity:.78}.status{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#fff4e5;color:var(--amber);font-size:22px;flex:0 0 auto}.done .status{background:var(--light);color:var(--green)}
+.item-main{flex:1;min-width:0}.item-name{font-weight:900;font-size:18px;line-height:1.35}.code{color:var(--muted);direction:ltr;text-align:right;font-family:ui-monospace,monospace;margin-top:3px;word-break:break-all}html[dir=ltr] .code{text-align:left}
+button{font:inherit;cursor:pointer}.primary{background:var(--green);color:#fff;border:0;border-radius:14px;padding:13px 18px;font-weight:900;font-size:17px}.secondary{background:#fff;color:var(--green);border:2px solid var(--green);border-radius:14px;padding:11px 16px;font-weight:900}.danger{background:#fff;color:var(--red);border:2px solid #f0b8b2;border-radius:14px;padding:11px 14px;font-weight:900}.primary:disabled{opacity:.45}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.qty-badge{background:var(--light);color:var(--dark);border-radius:99px;padding:7px 12px;font-weight:900}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:#fffffff2;border-top:1px solid var(--border);padding:12px 14px calc(12px + env(safe-area-inset-bottom));z-index:6}.bottom-inner{max-width:760px;margin:auto;display:flex;gap:10px}.bottom button{flex:1;padding:16px;font-size:18px}
+dialog{border:0;border-radius:24px;padding:0;width:min(94vw,620px);max-height:94vh;overflow:auto}dialog::backdrop{background:#0008}.modal{padding:20px}.modal h2{margin:0 0 6px;font-size:25px}.muted{color:var(--muted)}
+.qty-row{display:flex;align-items:center;gap:12px;margin:18px 0}.qty-row button{width:58px;height:58px;border-radius:16px;border:0;background:var(--light);color:var(--dark);font-size:30px;font-weight:900}.qty-row input{flex:1;min-width:0;text-align:center;font-size:34px;font-weight:900;padding:10px;border:2px solid var(--border);border-radius:16px}
+.photo-box{border:2px dashed #9fc7b2;background:#f7fbf8;border-radius:18px;padding:16px;text-align:center;margin:14px 0}.photo-box img{max-width:100%;max-height:280px;border-radius:14px;display:none;margin:auto}.photo-box.has img{display:block}.photo-box.has .photo-placeholder{display:none}
+.scan-box{display:none;background:#111;border-radius:18px;overflow:hidden;margin:14px 0}.scan-box.show{display:block}.scan-box video{width:100%;max-height:360px;object-fit:cover;display:block}
+.notice{border-radius:14px;padding:12px;margin:12px 0;font-weight:700}.notice.error{background:#fef3f2;color:var(--red)}.notice.ok{background:var(--light);color:var(--dark)}.hidden{display:none!important}
+input[type=file]{display:none}.big-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.big-actions button{padding:15px 8px}
+@media(max-width:520px){.item{align-items:flex-start}.actions{flex-direction:column}.stats{gap:7px}.stat b{font-size:20px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header><h1 id="title">جرد الأصناف</h1><p id="subtitle"></p></header>
+<main class="wrap">
+  <section class="card">
+    <div class="stats">
+      <div class="stat"><b id="doneCount">0</b><span id="doneLabel"></span></div>
+      <div class="stat"><b id="remainingCount">0</b><span id="remainingLabel"></span></div>
+      <div class="stat"><b id="totalQty">0</b><span id="qtyLabel"></span></div>
+    </div>
+    <div class="progress"><i id="progressBar"></i></div>
+    <div id="mainNotice"></div>
+  </section>
+  <nav class="filters">
+    <button class="chip active" data-filter="remaining"></button>
+    <button class="chip" data-filter="done"></button>
+    <button class="chip" data-filter="all"></button>
+  </nav>
+  <section id="items"></section>
+  <section id="empty" class="card hidden" style="text-align:center;font-weight:900"></section>
+</main>
+<div class="bottom"><div class="bottom-inner">
+  <button id="finishBtn" class="primary"></button>
+  <button id="exportBtn" class="secondary hidden"></button>
+</div></div>
+
+<dialog id="countDialog"><div class="modal">
+  <h2 id="modalName"></h2><div id="modalCode" class="code"></div>
+  <div id="modalNotice"></div>
+  <div class="scan-box" id="scanBox"><video id="scanVideo" playsinline muted></video></div>
+  <div class="big-actions">
+    <button id="scanBtn" class="secondary" type="button"></button>
+    <button id="photoBtn" class="secondary" type="button"></button>
+  </div>
+  <input id="photoInput" type="file" accept="image/*" capture="environment">
+  <div class="photo-box" id="photoBox"><div class="photo-placeholder" id="photoPlaceholder"></div><img id="photoPreview" alt=""></div>
+  <div id="qtySection">
+    <label id="qtyTitle" style="font-weight:900;font-size:18px"></label>
+    <div class="qty-row"><button id="minusBtn" type="button">−</button><input id="qtyInput" type="number" inputmode="numeric" min="0" step="1" value="1"><button id="plusBtn" type="button">+</button></div>
+  </div>
+  <div class="big-actions">
+    <button id="cancelBtn" class="secondary" type="button"></button>
+    <button id="saveBtn" class="primary" type="button"></button>
+  </div>
+</div></dialog>
+
+<script>
+const I18N={
+ ar:{dir:'rtl',title:'جرد الأصناف',done:'تم جرده',remaining:'المتبقي',all:'الكل',qty:'إجمالي الكمية',count:'جرد',notFound:'غير موجود',finish:'إنهاء وإرسال الجرد',export:'إرسال ملف الجرد',scan:'مسح الكود',stopScan:'إيقاف المسح',photo:'تصوير الصنف',shelfPhoto:'تصوير المكان',photoRequired:'صورة الصنف إجبارية قبل الحفظ',shelfRequired:'صوّر المكان أو الرف أولًا',qtyTitle:'الكمية',save:'حفظ',cancel:'إلغاء',allDone:'كل الأصناف خلصت',finishFirst:'خلّص كل الأصناف الأول',saved:'اتحفظ. كمّل الصنف اللي بعده',wrongCode:'الكود ده مش نفس الصنف المطلوب',scanOk:'الكود صح',cameraError:'تعذر فتح الكاميرا. اكتب الكمية وصوّر الصنف',invalidLink:'رابط الجرد غير صحيح أو ناقص',demo:'نسخة تجريبية',photoPlaceholder:'لسه ما فيش صورة',notFoundNote:'غير موجود أثناء الجرد المحدد',sendHint:'اختر واتساب وابعت الملف للمشرف'},
+ en:{dir:'ltr',title:'Inventory Count',done:'Done',remaining:'Remaining',all:'All',qty:'Total quantity',count:'Count',notFound:'Not found',finish:'Finish and send',export:'Send count file',scan:'Scan code',stopScan:'Stop scan',photo:'Take photo',shelfPhoto:'Photo of shelf',photoRequired:'Photo is required before saving',shelfRequired:'Take a shelf photo first',qtyTitle:'Quantity',save:'Save',cancel:'Cancel',allDone:'All items are done',finishFirst:'Finish all items first',saved:'Saved. Continue with the next item',wrongCode:'This code is not the assigned item',scanOk:'Correct code',cameraError:'Could not open camera. Enter quantity and take a photo',invalidLink:'Count link is invalid or incomplete',demo:'Demo',photoPlaceholder:'No photo yet',notFoundNote:'Not found during assigned count',sendHint:'Choose WhatsApp and send the file to your supervisor'},
+ hi:{dir:'ltr',title:'गिनती',done:'हो गया',remaining:'बाकी',all:'सभी',qty:'कुल मात्रा',count:'गिनें',notFound:'नहीं मिला',finish:'समाप्त करें और भेजें',export:'गिनती फ़ाइल भेजें',scan:'कोड स्कैन करें',stopScan:'स्कैन बंद करें',photo:'फ़ोटो लें',shelfPhoto:'जगह की फ़ोटो',photoRequired:'सेव करने से पहले फ़ोटो ज़रूरी है',shelfRequired:'पहले जगह की फ़ोटो लें',qtyTitle:'मात्रा',save:'सेव करें',cancel:'रद्द करें',allDone:'सभी सामान हो गए',finishFirst:'पहले सभी सामान पूरे करें',saved:'सेव हो गया। अगला सामान गिनें',wrongCode:'यह कोड मांगे गए सामान का नहीं है',scanOk:'कोड सही है',cameraError:'कैमरा नहीं खुला। मात्रा लिखें और फ़ोटो लें',invalidLink:'गिनती लिंक सही नहीं है',demo:'डेमो',photoPlaceholder:'अभी फ़ोटो नहीं है',notFoundNote:'गिनती में नहीं मिला',sendHint:'WhatsApp चुनकर फ़ाइल सुपरवाइज़र को भेजें'},
+ bn:{dir:'ltr',title:'গণনা',done:'হয়েছে',remaining:'বাকি',all:'সব',qty:'মোট পরিমাণ',count:'গুনুন',notFound:'পাওয়া যায়নি',finish:'শেষ করুন ও পাঠান',export:'গণনার ফাইল পাঠান',scan:'কোড স্ক্যান করুন',stopScan:'স্ক্যান বন্ধ করুন',photo:'ছবি তুলুন',shelfPhoto:'জায়গার ছবি',photoRequired:'সেভ করার আগে ছবি দরকার',shelfRequired:'আগে জায়গার ছবি তুলুন',qtyTitle:'পরিমাণ',save:'সেভ করুন',cancel:'বাতিল',allDone:'সব পণ্য শেষ',finishFirst:'আগে সব পণ্য শেষ করুন',saved:'সেভ হয়েছে। পরের পণ্য গুনুন',wrongCode:'এই কোডটি চাওয়া পণ্যের নয়',scanOk:'কোড ঠিক আছে',cameraError:'ক্যামেরা খোলা যায়নি। পরিমাণ লিখুন ও ছবি তুলুন',invalidLink:'গণনার লিংক ঠিক নয়',demo:'ডেমো',photoPlaceholder:'এখনো ছবি নেই',notFoundNote:'গণনায় পাওয়া যায়নি',sendHint:'WhatsApp বেছে ফাইলটি সুপারভাইজারকে পাঠান'}
+};
+let lang='ar',t=I18N.ar,payload=null,state=null,filter='remaining',current=null,currentMode='count',photoBlob=null,reader=null,scanControls=null;
+const $=id=>document.getElementById(id);
+const norm=s=>String(s||'').trim().toUpperCase().replace(/\s+/g,'');
+function b64urlToBytes(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s),out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
+function parsePayload(){
+ const raw=new URLSearchParams(location.hash.slice(1)).get('d')||new URLSearchParams(location.search).get('d');
+ if(!raw)return {v:1,id:'demo',name:'Demo',branch:'',employee:'',lang:'ar',items:[['0001-03','تمرية أكرلك زاد مضلع'],['TL-LRN2-08','ترمس لارين زيتي لتر'],['ZN-01-4','مبخرة خشب باكستاني صغير']],demo:true};
+ const bytes=pako.ungzip(b64urlToBytes(raw));
+ const data=JSON.parse(new TextDecoder().decode(bytes));
+ if(data.v!==1||!Array.isArray(data.items)||!data.items.length)throw new Error('bad payload');
+ const seen=new Set();data.items=data.items.filter(x=>{const c=norm(x[0]);if(!c||!x[1]||seen.has(c))return false;seen.add(c);return true});
+ return data;
+}
+function storageKey(){return 'jard-web-'+payload.id}
+function loadState(){
+ try{const old=JSON.parse(localStorage.getItem(storageKey()));if(old&&old.records)return old}catch(e){}
+ return {records:{},finished:false,createdAt:Date.now()};
+}
+function saveState(){localStorage.setItem(storageKey(),JSON.stringify(state))}
+function db(){return new Promise((res,rej)=>{const r=indexedDB.open('jard-web',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function putPhoto(key,blob){const d=await db();return new Promise((res,rej)=>{const tx=d.transaction('photos','readwrite');tx.objectStore('photos').put(blob,key);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+async function getPhoto(key){const d=await db();return new Promise((res,rej)=>{const rq=d.transaction('photos').objectStore('photos').get(key);rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error)})}
+async function sha256(blob){const h=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function dhash(blob){
+ try{const bmp=await createImageBitmap(blob),c=document.createElement('canvas');c.width=9;c.height=8;const x=c.getContext('2d');x.drawImage(bmp,0,0,9,8);const p=x.getImageData(0,0,9,8).data;let bits='';for(let r=0;r<8;r++)for(let col=0;col<8;col++){const i=(r*9+col)*4,j=i+4;const a=p[i]*.299+p[i+1]*.587+p[i+2]*.114,b=p[j]*.299+p[j+1]*.587+p[j+2]*.114;bits+=a>b?'1':'0'}let hex='';for(let i=0;i<bits.length;i+=4)hex+=parseInt(bits.slice(i,i+4),2).toString(16);return hex}catch(e){return ''}
+}
+function notice(el,msg,type='ok'){el.innerHTML=msg?`<div class="notice ${type}">${msg}</div>`:''}
+function applyLang(){
+ t=I18N[lang]||I18N.ar;document.documentElement.lang=lang;document.documentElement.dir=t.dir;document.title=t.title;
+ $('title').textContent=t.title;$('doneLabel').textContent=t.done;$('remainingLabel').textContent=t.remaining;$('qtyLabel').textContent=t.qty;
+ document.querySelector('[data-filter=remaining]').textContent=t.remaining;document.querySelector('[data-filter=done]').textContent=t.done;document.querySelector('[data-filter=all]').textContent=t.all;
+ $('finishBtn').textContent=t.finish;$('exportBtn').textContent=t.export;$('scanBtn').textContent=t.scan;$('cancelBtn').textContent=t.cancel;$('saveBtn').textContent=t.save;$('qtyTitle').textContent=t.qtyTitle;$('photoPlaceholder').textContent=t.photoPlaceholder;
+ $('subtitle').textContent=[payload.demo?t.demo:'',payload.employee,payload.branch,payload.name].filter(Boolean).join(' • ');
+}
+function recordFor(code){return state.records[norm(code)]}
+function render(){
+ const total=payload.items.length;let done=0,qty=0;
+ for(const [code] of payload.items){const r=recordFor(code);if(r){done++;qty+=Number(r.qty)||0}}
+ $('doneCount').textContent=done;$('remainingCount').textContent=total-done;$('totalQty').textContent=qty;
+ $('progressBar').style.width=(total?done/total*100:0)+'%';
+ $('finishBtn').disabled=done!==total;$('exportBtn').classList.toggle('hidden',!state.finished);$('finishBtn').classList.toggle('hidden',state.finished);
+ const box=$('items');box.innerHTML='';let shown=0;
+ payload.items.forEach(([code,name],idx)=>{
+  const r=recordFor(code),isDone=!!r;
+  if(filter==='remaining'&&isDone)return;if(filter==='done'&&!isDone)return;shown++;
+  const div=document.createElement('div');div.className='item'+(isDone?' done':'');
+  div.innerHTML=`<div class="status">${isDone?'✓':'○'}</div><div class="item-main"><div class="item-name"></div><div class="code"></div></div><div class="actions"></div>`;
+  div.querySelector('.item-name').textContent=name;div.querySelector('.code').textContent=code;
+  const actions=div.querySelector('.actions');
+  if(isDone){const b=document.createElement('span');b.className='qty-badge';b.textContent=r.status==='not_found'?t.notFound:`${t.qtyTitle}: ${r.qty}`;actions.appendChild(b)}
+  else{
+   const c=document.createElement('button');c.className='primary';c.textContent=t.count;c.onclick=()=>openItem(idx,'count');actions.appendChild(c);
+   const n=document.createElement('button');n.className='danger';n.textContent=t.notFound;n.onclick=()=>openItem(idx,'not_found');actions.appendChild(n);
+  }
+  box.appendChild(div);
+ });
+ $('empty').classList.toggle('hidden',shown!==0);$('empty').textContent=filter==='remaining'?t.allDone:'—';
+}
+function openItem(idx,mode){
+ current={idx,code:payload.items[idx][0],name:payload.items[idx][1]};currentMode=mode;photoBlob=null;
+ $('modalName').textContent=current.name;$('modalCode').textContent=current.code;$('qtyInput').value=mode==='not_found'?0:1;
+ $('qtySection').classList.toggle('hidden',mode==='not_found');$('photoBtn').textContent=mode==='not_found'?t.shelfPhoto:t.photo;
+ $('photoBox').classList.remove('has');$('photoPreview').removeAttribute('src');$('photoInput').value='';notice($('modalNotice'),'');
+ $('countDialog').showModal();
+}
+async function stopScan(){
+ try{scanControls?.stop?.()}catch(e){}scanControls=null;
+ try{reader?.reset?.()}catch(e){}
+ const v=$('scanVideo');try{v.srcObject?.getTracks().forEach(x=>x.stop())}catch(e){}v.srcObject=null;
+ $('scanBox').classList.remove('show');$('scanBtn').textContent=t.scan;
+}
+async function startScan(){
+ if($('scanBox').classList.contains('show')){await stopScan();return}
+ try{
+  $('scanBox').classList.add('show');$('scanBtn').textContent=t.stopScan;
+  reader=new ZXing.BrowserMultiFormatReader();
+  const cb=async(result,err)=>{if(!result)return;const code=result.getText?result.getText():String(result);await stopScan();
+   if(norm(code)===norm(current.code))notice($('modalNotice'),t.scanOk,'ok');else notice($('modalNotice'),`${t.wrongCode}: ${code}`,'error')};
+  const p=reader.decodeFromVideoDevice(undefined,$('scanVideo'),cb);
+  if(p&&p.then)scanControls=await p;
+ }catch(e){await stopScan();notice($('modalNotice'),t.cameraError,'error')}
+}
+async function compressPhoto(file){
+ try{const bmp=await createImageBitmap(file),max=1600,scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
+ const c=document.createElement('canvas');c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+ c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+ return await new Promise(res=>c.toBlob(res,'image/jpeg',.82))||file}catch(e){return file}
+}
+async function saveCurrent(){
+ if(!photoBlob){notice($('modalNotice'),currentMode==='not_found'?t.shelfRequired:t.photoRequired,'error');return}
+ const qty=currentMode==='not_found'?0:Math.max(0,Math.round(Number($('qtyInput').value)||0));
+ const key=`${payload.id}:${norm(current.code)}`;
+ await putPhoto(key,photoBlob);
+ state.records[norm(current.code)]={code:current.code,name:current.name,qty,status:currentMode==='not_found'?'not_found':'counted',photoKey:key,capturedAt:Date.now(),createdAt:Date.now()};
+ saveState();await stopScan();$('countDialog').close();notice($('mainNotice'),t.saved,'ok');render();
+}
+function safeName(s){return String(s||'inventory').replace(/[\\/:*?"<>|]/g,'-').trim()||'inventory'}
+async function buildPackage(){
+ const zip=new JSZip(),items=[],assigned=[],photos=[];let id=1;
+ for(const [code,name] of payload.items){
+  const r=recordFor(code);const itemId=id++;
+  items.push({id:itemId,code,name,qty:r?r.qty:0,unit:'1',expiry:'',location:'',notes:r?.status==='not_found'?t.notFoundNote:'',createdAt:r?.createdAt||Date.now()});
+  assigned.push({itemId,code,name,status:r?r.status:'pending',createdAt:state.createdAt});
+  if(r?.photoKey){const blob=await getPhoto(r.photoKey);if(blob){const file=`photos/${itemId}-${safeName(code)}.jpg`;zip.file(file,blob);photos.push({itemId,file,sha256:await sha256(blob),dhash:await dhash(blob),capturedAt:r.capturedAt||r.createdAt})}}
+ }
+ const date=new Date().toISOString().slice(0,10);
+ const manifest={format:'jard-package',version:1,exportedAt:new Date().toISOString(),session:{name:payload.name||t.title,branch:payload.branch||'',employee:payload.employee||'',date,createdAt:state.createdAt},items,assignedItems:assigned,missingItems:[],photos};
+ zip.file('manifest.json',JSON.stringify(manifest));
+ const summary=[['رقم الصنف','اسم الصنف','وحدة القياس','الكمية'],...items.map(x=>[x.code,x.name,1,x.qty])];
+ const assignedRows=[['م','رقم الصنف','اسم الصنف','وحدة القياس','كمية الجرد','الحالة','عدد الصور'],...assigned.map((a,i)=>[i+1,a.code,a.name,1,items[i].qty,a.status==='counted'?'تم جرده':a.status==='not_found'?'غير موجود':'لم يتم جرده',photos.some(p=>p.itemId===a.itemId)?1:0])];
+ const wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'ملخص الأصناف');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(assignedRows),'تقرير الجرد المحدد');
+ const xlsx=XLSX.write(wb,{bookType:'xlsx',type:'array'});zip.file('جرد.xlsx',xlsx);
+ const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
+ return new File([blob],`جرد-${safeName(payload.name)}-${date}.jard.zip`,{type:'application/zip'});
+}
+async function exportPackage(){
+ try{const file=await buildPackage();
+  if(navigator.canShare&&navigator.canShare({files:[file]})){notice($('mainNotice'),t.sendHint,'ok');await navigator.share({files:[file],title:t.title})}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+ }catch(e){if(e?.name!=='AbortError')notice($('mainNotice'),String(e?.message||e),'error')}
+}
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x===b));render()});
+$('minusBtn').onclick=()=>$('qtyInput').value=Math.max(0,(Number($('qtyInput').value)||0)-1);
+$('plusBtn').onclick=()=>$('qtyInput').value=(Number($('qtyInput').value)||0)+1;
+$('photoBtn').onclick=()=>$('photoInput').click();
+$('photoInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;photoBlob=await compressPhoto(f);$('photoPreview').src=URL.createObjectURL(photoBlob);$('photoBox').classList.add('has');notice($('modalNotice'),'','ok')};
+$('scanBtn').onclick=startScan;$('saveBtn').onclick=saveCurrent;
+$('cancelBtn').onclick=async()=>{await stopScan();$('countDialog').close()};
+$('countDialog').addEventListener('cancel',()=>stopScan());
+$('finishBtn').onclick=async()=>{if(payload.items.some(([c])=>!recordFor(c))){notice($('mainNotice'),t.finishFirst,'error');return}state.finished=true;saveState();render();await exportPackage()};
+$('exportBtn').onclick=exportPackage;
+try{payload=parsePayload();lang=I18N[payload.lang]?payload.lang:'ar';state=loadState();applyLang();render()}
+catch(e){payload={items:[],name:'',employee:'',branch:''};state={records:{}};applyLang();notice($('mainNotice'),t.invalidLink,'error');render()}
+</script>
+</body></html>
