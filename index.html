@@ -35,6 +35,17 @@ input[type=file]{display:none}.big-actions{display:grid;grid-template-columns:1f
 <body>
 <header><h1 id="title">جرد الأصناف</h1><p id="subtitle"></p></header>
 <main class="wrap">
+  <section class="card" id="syncCard">
+    <div id="syncNotice"></div>
+    <div id="pairBox">
+      <label id="pairLabel" style="font-weight:900"></label>
+      <div class="qty-row"><input id="pairInput" inputmode="numeric" maxlength="8" autocomplete="one-time-code" style="font-size:28px;letter-spacing:6px"><button id="pairBtn" class="primary" type="button" style="width:auto;height:auto;padding:14px 20px;font-size:17px"></button></div>
+    </div>
+    <div id="inboxBox" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b id="inboxTitle"></b><button id="refreshInboxBtn" class="secondary" type="button"></button></div>
+      <div id="inboxList" style="margin-top:12px"></div>
+    </div>
+  </section>
   <section class="card">
     <div class="stats">
       <div class="stat"><b id="doneCount">0</b><span id="doneLabel"></span></div>
@@ -97,6 +108,108 @@ function parsePayload(){
  const seen=new Set();data.items=data.items.filter(x=>{const c=norm(x[0]);if(!c||!x[1]||seen.has(c))return false;seen.add(c);return true});
  return data;
 }
+
+const SYNC_BASE='https://inventory-sync.karemhosny558.workers.dev';
+const SYNC_I18N={
+ ar:{pair:'كود ربط العامل (8 أرقام)',pairBtn:'ربط',inbox:'طلبات الجرد من المشرف',refresh:'تحديث',open:'ابدأ / كمّل',noRequests:'لا توجد طلبات جرد جديدة',paired:'تم الربط. اختر طلب الجرد',badCode:'اكتب كود الربط من 8 أرقام',sentServer:'تم إرسال النتيجة للمشرف على السيرفر',queued:'لا يوجد اتصال. النتيجة محفوظة وستُرسل تلقائيًا عند عودة النت، أو ابعت الملف واتساب',progressQueued:'التقدم محفوظ وسيُرسل عند عودة النت'},
+ en:{pair:'Worker pairing code (8 digits)',pairBtn:'Pair',inbox:'Count requests from supervisor',refresh:'Refresh',open:'Start / continue',noRequests:'No new count requests',paired:'Paired. Choose a count request',badCode:'Enter the 8-digit pairing code',sentServer:'Result sent to supervisor on the server',queued:'Offline. Result is saved and will send automatically, or send the file on WhatsApp',progressQueued:'Progress saved and will send when online'},
+ hi:{pair:'कर्मचारी कोड (8 अंक)',pairBtn:'जोड़ें',inbox:'सुपरवाइज़र के गिनती अनुरोध',refresh:'ताज़ा करें',open:'शुरू / जारी रखें',noRequests:'कोई नया अनुरोध नहीं',paired:'जुड़ गया। अनुरोध चुनें',badCode:'8 अंकों का कोड लिखें',sentServer:'परिणाम सर्वर पर भेज दिया गया',queued:'इंटरनेट नहीं है। परिणाम सेव है और बाद में भेजा जाएगा',progressQueued:'प्रगति सेव है'},
+ bn:{pair:'কর্মীর কোড (8 সংখ্যা)',pairBtn:'যুক্ত করুন',inbox:'সুপারভাইজারের গণনার অনুরোধ',refresh:'রিফ্রেশ',open:'শুরু / চালিয়ে যান',noRequests:'নতুন অনুরোধ নেই',paired:'যুক্ত হয়েছে। অনুরোধ বেছে নিন',badCode:'8 সংখ্যার কোড লিখুন',sentServer:'ফলাফল সার্ভারে পাঠানো হয়েছে',queued:'ইন্টারনেট নেই। ফলাফল সেভ আছে, পরে পাঠানো হবে',progressQueued:'অগ্রগতি সেভ আছে'}
+};
+const st=()=>SYNC_I18N[lang]||SYNC_I18N.ar;
+const syncToken=()=>localStorage.getItem('jard-sync-token')||'';
+function syncQueue(){try{return JSON.parse(localStorage.getItem('jard-sync-queue')||'[]')}catch(e){return[]}}
+function saveSyncQueue(q){localStorage.setItem('jard-sync-queue',JSON.stringify(q))}
+async function syncFetch(path,opts={}){
+ const headers={...(opts.headers||{})};
+ if(syncToken())headers.authorization='Bearer '+syncToken();
+ if(opts.json){headers['content-type']='application/json';opts.body=JSON.stringify(opts.json);delete opts.json}
+ const res=await fetch(SYNC_BASE+path,{...opts,headers});
+ if(!res.ok){let msg='HTTP '+res.status;try{const d=await res.json();if(d.error)msg=d.error}catch(e){}throw new Error(msg)}
+ return res;
+}
+async function syncProgress(){
+ if(!payload?.serverId||!syncToken())return;
+ const done=payload.items.filter(([c])=>recordFor(c)).length;
+ const entry={type:'progress',assignmentId:payload.serverId,done,clientEventId:'web-progress-'+payload.serverId+'-'+done+'-'+Date.now()};
+ try{await syncFetch('/v1/assignments/'+payload.serverId+'/progress',{method:'POST',json:{done,clientEventId:entry.clientEventId},headers:{'x-client-event-id':entry.clientEventId}})}
+ catch(e){const q=syncQueue().filter(x=>!(x.type==='progress'&&x.assignmentId===entry.assignmentId));q.push(entry);saveSyncQueue(q);notice($('syncNotice'),st().progressQueued,'error')}
+}
+async function uploadResultToServer(){
+ if(!payload?.serverId||!syncToken())return false;
+ if(!state.resultEventId){state.resultEventId='web-result-'+payload.serverId+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);saveState()}
+ const file=await buildPackage();
+ await syncFetch('/v1/assignments/'+payload.serverId+'/result',{method:'POST',body:file,headers:{'content-type':'application/zip','x-client-event-id':state.resultEventId}});
+ state.resultSent=true;state.resultQueued=false;saveState();
+ saveSyncQueue(syncQueue().filter(x=>!(x.type==='result'&&x.assignmentId===payload.serverId)));
+ notice($('mainNotice'),st().sentServer,'ok');
+ return true;
+}
+async function retrySyncQueue(){
+ if(!syncToken())return;
+ const q=syncQueue();if(!q.length)return;
+ const remaining=[];
+ for(const entry of q){
+  try{
+   if(entry.type==='progress'){
+    await syncFetch('/v1/assignments/'+entry.assignmentId+'/progress',{method:'POST',json:{done:entry.done,clientEventId:entry.clientEventId},headers:{'x-client-event-id':entry.clientEventId}});
+   }else if(entry.type==='result'&&entry.payload&&entry.state){
+    const oldPayload=payload,oldState=state;
+    payload=entry.payload;state=entry.state;
+    try{await uploadResultToServer()}finally{payload=oldPayload;state=oldState}
+   }
+  }catch(e){remaining.push(entry)}
+ }
+ saveSyncQueue(remaining);
+}
+async function openServerAssignment(id){
+ const res=await syncFetch('/v1/assignments/'+id);
+ const data=await res.json();const a=data.assignment||data;
+ payload={id:'server-'+a.id,serverId:a.id,name:a.title||'',employee:localStorage.getItem('jard-sync-name')||a.workerName||'',branch:'',lang,items:a.items||[]};
+ state=loadState();applyLang();render();await syncProgress();
+ window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+}
+async function loadInbox(){
+ const box=$('inboxList');box.innerHTML='';
+ if(!syncToken())return;
+ try{
+  const res=await syncFetch('/v1/assignments');const data=await res.json();
+  const list=(data.assignments||[]).filter(a=>!['cancelled','approved','closed','submitted'].includes(a.status));
+  if(!list.length){box.textContent=st().noRequests;return}
+  for(const a of list){
+   const div=document.createElement('div');div.className='item';
+   const main=document.createElement('div');main.className='item-main';
+   const name=document.createElement('div');name.className='item-name';name.textContent=a.title||'';
+   const code=document.createElement('div');code.className='code';code.textContent=(a.done??a.done_count??0)+'/'+(a.total??a.total_count??0)+(a.note?' • '+a.note:'');
+   main.append(name,code);
+   const btn=document.createElement('button');btn.className='primary';btn.textContent=st().open;
+   btn.onclick=()=>openServerAssignment(a.id).catch(e=>notice($('syncNotice'),String(e?.message||e),'error'));
+   div.append(main,btn);box.appendChild(div);
+  }
+ }catch(e){notice($('syncNotice'),String(e?.message||e),'error')}
+}
+function applySyncLang(){
+ $('pairLabel').textContent=st().pair;$('pairBtn').textContent=st().pairBtn;
+ $('inboxTitle').textContent=st().inbox;$('refreshInboxBtn').textContent=st().refresh;
+ const paired=!!syncToken();
+ $('pairBox').classList.toggle('hidden',paired);
+ $('inboxBox').classList.toggle('hidden',!paired);
+}
+async function pairWorker(){
+ const code=$('pairInput').value.replace(/\D/g,'');
+ if(code.length!==8){notice($('syncNotice'),st().badCode,'error');return}
+ try{
+  const res=await fetch(SYNC_BASE+'/v1/pair',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const data=await res.json();
+  localStorage.setItem('jard-sync-token',data.workerToken);
+  localStorage.setItem('jard-sync-name',data.name||'');
+  if(I18N[data.language]){lang=data.language;t=I18N[lang]}
+  applyLang();notice($('syncNotice'),st().paired,'ok');
+  await retrySyncQueue();await loadInbox();
+ }catch(e){notice($('syncNotice'),String(e?.message||e),'error')}
+}
+
 function storageKey(){return 'jard-web-'+payload.id}
 function loadState(){
  try{const old=JSON.parse(localStorage.getItem(storageKey()));if(old&&old.records)return old}catch(e){}
@@ -116,6 +229,7 @@ function applyLang(){
  $('title').textContent=t.title;$('doneLabel').textContent=t.done;$('remainingLabel').textContent=t.remaining;$('qtyLabel').textContent=t.qty;
  document.querySelector('[data-filter=remaining]').textContent=t.remaining;document.querySelector('[data-filter=done]').textContent=t.done;document.querySelector('[data-filter=all]').textContent=t.all;
  $('finishBtn').textContent=t.finish;$('exportBtn').textContent=t.export;$('scanBtn').textContent=t.scan;$('cancelBtn').textContent=t.cancel;$('saveBtn').textContent=t.save;$('qtyTitle').textContent=t.qtyTitle;$('photoPlaceholder').textContent=t.photoPlaceholder;
+ applySyncLang();
  $('subtitle').textContent=[payload.demo?t.demo:'',payload.employee,payload.branch,payload.name].filter(Boolean).join(' • ');
 }
 function recordFor(code){return state.records[norm(code)]}
@@ -178,7 +292,7 @@ async function saveCurrent(){
  const key=`${payload.id}:${norm(current.code)}`;
  await putPhoto(key,photoBlob);
  state.records[norm(current.code)]={code:current.code,name:current.name,qty,status:currentMode==='not_found'?'not_found':'counted',photoKey:key,capturedAt:Date.now(),createdAt:Date.now()};
- saveState();await stopScan();$('countDialog').close();notice($('mainNotice'),t.saved,'ok');render();
+ saveState();await stopScan();$('countDialog').close();notice($('mainNotice'),t.saved,'ok');render();syncProgress();
 }
 function safeName(s){return String(s||'inventory').replace(/[\\/:*?"<>|]/g,'-').trim()||'inventory'}
 async function buildPackage(){
@@ -215,9 +329,25 @@ $('photoInput').onchange=async e=>{const f=e.target.files[0];if(!f)return;photoB
 $('scanBtn').onclick=startScan;$('saveBtn').onclick=saveCurrent;
 $('cancelBtn').onclick=async()=>{await stopScan();$('countDialog').close()};
 $('countDialog').addEventListener('cancel',()=>stopScan());
-$('finishBtn').onclick=async()=>{if(payload.items.some(([c])=>!recordFor(c))){notice($('mainNotice'),t.finishFirst,'error');return}state.finished=true;saveState();render();await exportPackage()};
+$('finishBtn').onclick=async()=>{
+ if(payload.items.some(([c])=>!recordFor(c))){notice($('mainNotice'),t.finishFirst,'error');return}
+ state.finished=true;saveState();render();
+ if(payload.serverId&&syncToken()){
+  try{await uploadResultToServer();await loadInbox();return}
+  catch(e){
+   state.resultQueued=true;saveState();
+   const q=syncQueue().filter(x=>!(x.type==='result'&&x.assignmentId===payload.serverId));
+   q.push({type:'result',assignmentId:payload.serverId,payload,state});saveSyncQueue(q);
+   notice($('mainNotice'),st().queued,'error');
+  }
+ }
+ await exportPackage();
+};
+$('pairBtn').onclick=pairWorker;
+$('refreshInboxBtn').onclick=async()=>{await retrySyncQueue();await loadInbox()};
+window.addEventListener('online',()=>{retrySyncQueue().then(loadInbox)});
 $('exportBtn').onclick=exportPackage;
-try{payload=parsePayload();lang=I18N[payload.lang]?payload.lang:'ar';state=loadState();applyLang();render()}
+try{payload=parsePayload();lang=I18N[payload.lang]?payload.lang:'ar';state=loadState();applyLang();render();retrySyncQueue().then(loadInbox)}
 catch(e){payload={items:[],name:'',employee:'',branch:''};state={records:{}};applyLang();notice($('mainNotice'),t.invalidLink,'error');render()}
 </script>
 </body></html>
